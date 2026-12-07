@@ -274,6 +274,24 @@ def nvenc_available(*, refresh: bool = False) -> bool:
     return _NVENC_CACHE
 
 
+# ---------------------------------------------------------------------------
+# TURBO (opt-in, experimental): GPU-side NV12 conversion for the movie pipe.
+# Session-scoped in-kernel default; per-cell --turbo/--no-turbo overrides it.
+# ---------------------------------------------------------------------------
+_TURBO_DEFAULT = False
+
+
+def set_turbo(enable: bool = True) -> None:
+    """Set the session default for the TURBO frame path (opt-in)."""
+    global _TURBO_DEFAULT
+    _TURBO_DEFAULT = bool(enable)
+
+
+def turbo_default() -> bool:
+    """Current session default for the TURBO frame path."""
+    return _TURBO_DEFAULT
+
+
 def prepare_gpu(*, force: bool = False) -> dict:
     """Prepare and verify the NVIDIA EGL backend (strict, no fake GPU)."""
     gpu = detect_nvidia_gpu()

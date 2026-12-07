@@ -14,6 +14,7 @@ Examples::
 
 Flags: -ql -qm -qh -qp -qk --draft | --gpu --cpu | -v LEVEL | --ERROR
        --no-prerun --verbose --jobs N --fps N -sql/-sqm/-sqh/-sqk (9:16 shorts) -s/--image --cold --display-width W | --display-height H --progress-off
+       --turbo/--no-turbo (opt-in NV12-on-GPU frame path; needs GPU+NVENC)
 """
 
 from __future__ import annotations
@@ -79,6 +80,7 @@ def _parse_line(line: str) -> dict:
         "image_only": False,
         "cold": False,
         "fps_override": None,
+        "turbo_override": None,
         "extra": [],
     }
 
@@ -94,6 +96,10 @@ def _parse_line(line: str) -> dict:
             parsed["quality_label"] = "draft"
         elif normalized == "--cold":
             parsed["cold"] = True
+        elif normalized == "--turbo":
+            parsed["turbo_override"] = True
+        elif normalized == "--no-turbo":
+            parsed["turbo_override"] = False
         elif option in ("-s", "--image"):
             # ManimGL's own machinery: skip_animations + write_file
             # => save_last_frame (config.py:272). Renders a PNG still.
@@ -280,6 +286,47 @@ def register_magics() -> None:
             encoder = "h264_nvenc"
             encoder_args = ["--vcodec", "h264_nvenc"]
 
+        # TURBO (opt-in): NV12 colour conversion on the GPU, half the
+        # bytes through the pipe.  Strict policy — when turbo is requested
+        # but cannot run honestly on the GPU, fail loudly BEFORE rendering
+        # instead of silently using the classic path.
+        from .backends import turbo_default
+
+        turbo_requested = parsed["turbo_override"]
+        if turbo_requested is None:
+            turbo_requested = turbo_default()
+        turbo_active = False
+        if turbo_requested and not parsed["image_only"]:
+            problem = None
+            if backend != "gpu":
+                problem = (
+                    "TURBO needs the GPU backend, but this render uses the "
+                    "CPU. Fix: mc.use_gpu() / --gpu, or disable turbo with "
+                    "--no-turbo / mc.turbo(False)."
+                )
+            elif parsed["user_vcodec"]:
+                problem = (
+                    "TURBO and a manual --vcodec conflict (turbo manages "
+                    "the encoder input itself). Remove --vcodec, or "
+                    "disable turbo with --no-turbo / mc.turbo(False)."
+                )
+            elif not nvenc_available():
+                problem = (
+                    "TURBO needs a working NVENC encoder, but the probe "
+                    "failed on this runtime. Disable turbo with "
+                    "--no-turbo / mc.turbo(False), or switch runtimes."
+                )
+            if problem is not None:
+                if parsed["full_error"]:
+                    raise ManimGLRenderError(problem)
+                display_simple_error(
+                    "TurboUnavailable", problem,
+                    hint="TURBO is opt-in and never falls back silently.",
+                )
+                raise ManimGLRenderError(problem.splitlines()[0]) from None
+            environment["MANIMGL_COLAB_TURBO"] = "1"
+            turbo_active = True
+
         def build_command(extra_encoder_args: list[str]) -> list[str]:
             command = [
                 str(paths.ENV_PYTHON),
@@ -328,7 +375,9 @@ def register_magics() -> None:
                 eta=state.eta,
                 elapsed=time.perf_counter() - render_start,
                 anim_label=state.anim_label,
-                encoder=encoder if encoder != "libx264" else None,
+                encoder=(
+                    (encoder + " · turbo") if turbo_active else encoder
+                ) if (encoder != "libx264" or turbo_active) else None,
                 gpu_line=" · ".join(
                     part for part in (
                         gpu_monitor.line if gpu_monitor else None,
@@ -547,6 +596,9 @@ def register_magics() -> None:
             "quality": parsed["quality_label"],
             "encoder": encoder,
             "encoder_fallback": encoder.endswith("(fallback)"),
+            # Honest: True only when the render output carries the proof
+            # marker printed by the turbo patch inside the render process.
+            "turbo": turbo_active and "[manimgl-colab] TURBO" in raw_output,
             "frames": frames or "—",
             "seconds": process_seconds,
             "total_seconds": time.perf_counter() - total_start,

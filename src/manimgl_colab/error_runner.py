@@ -104,10 +104,31 @@ def _write_report(error: BaseException) -> None:
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _maybe_apply_turbo() -> None:
+    """Opt-in TURBO: GPU-side NV12 conversion for the movie pipe.
+
+    Loaded strictly by file path (this process runs inside the isolated
+    render venv where manimgl_colab is NOT installed).  Any failure here
+    raises loudly — turbo was explicitly requested, and the no-silent-
+    fallback policy applies.
+    """
+    import importlib.util
+    import os
+
+    if os.environ.get("MANIMGL_COLAB_TURBO") != "1":
+        return
+    patch_path = Path(__file__).resolve().parent / "patches" / "turbo_nv12.py"
+    spec = importlib.util.spec_from_file_location("_mgc_turbo_nv12", patch_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.apply()
+
+
 def main() -> None:
     try:
         from manimlib.__main__ import main as manimgl_main
 
+        _maybe_apply_turbo()
         manimgl_main()
     except BaseException as error:
         _write_report(error)

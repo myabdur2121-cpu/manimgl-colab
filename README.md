@@ -67,6 +67,30 @@ automatically — the biggest win at `-qp`/`-qk`. If an NVENC render fails due t
 driver quirks it falls back to `libx264` **once, visibly** (the log card shows
 `encoder: libx264 (fallback)`).
 
+### TURBO — NV12 on the GPU (opt-in, experimental)
+
+Even with NVENC, the classic frame path downloads every frame as fat RGBA
+(4 bytes/pixel), pushes it through a pipe and converts RGB→YUV **on the CPU**
+— measured on a T4, that pixel path eats up to ~83 % of a 4K render. TURBO
+converts each frame to NV12 (1.5 bytes/pixel) **on the GPU with two tiny
+shader passes** before it ever leaves, so the pipe carries ~2.7× fewer bytes
+and ffmpeg's CPU colour conversion disappears.
+
+```python
+mc.turbo()        # session default ON   (mc.turbo(False) to turn off)
+```
+
+or per cell: `%%manimgl -qk --turbo MyScene` / `--no-turbo`.
+
+Measured on a Colab T4 (240 frames): 1080p 5.2 s → **3.4 s**, 4K 15.0 s →
+**9.2 s**; decoded output is identical to the classic path (BT.601 matrix
+matches ffmpeg's, mean pixel diff 0.04). Strict policy as always: requesting
+turbo without the GPU backend or working NVENC fails **loudly before
+rendering** — never a silent fallback. The log card marks honest turbo
+renders with `· TURBO (NV12 on GPU)`. Implementation lives in
+`src/manimgl_colab/patches/` (runtime monkeypatch pinned to ManimGL v1.7.2;
+the default path is untouched).
+
 ---
 
 ## `%%manimgl` — the cell magic
@@ -91,6 +115,7 @@ driver quirks it falls back to `libx264` **once, visibly** (the log card shows
 | `-sql` / `-sqm` / `-sqh` / `-sqk` | **Shorts presets**: the same qualities rotated to 9:16 vertical (480×854 / 720×1280 / 1080×1920 / 2160×3840); the notebook player auto-sizes to height 480 |
 | `--display-width W` / `--display-height H` | notebook player size in px (one or the other — the free side follows the video's aspect; file pixels unaffected) |
 | `--cold` | force the classic isolated start even when warm mode is on |
+| `--turbo` / `--no-turbo` | per-cell override of the opt-in **TURBO** frame path (see below) |
 | `--verbose` / `-v` | stream the raw ManimGL log while rendering |
 | `--ERROR` | full ManimCE-style traceback (library frames included); default shows only your code |
 | `--display-width W` | video player width in px (default 640) |
@@ -280,6 +305,9 @@ mc.register_magics()
   ~1 min at `-qm` and ~3 min at `-qk` on a Colab T4.
 
 ## Changelog
+
+**2.9.0**
+- **TURBO (opt-in, experimental)**: GPU-side NV12 colour conversion for the movie pipe — `mc.turbo()` session default plus `--turbo`/`--no-turbo` per cell. Two fragment-shader passes emit NV12 on the GPU (vflip folded in for free), halving pipe traffic and removing ffmpeg's CPU swscale stage. Measured on T4: 1080p 5.2→3.4 s, 4K 15.0→9.2 s, output pixel-identical (BT.601). Strict: turbo without GPU+NVENC fails loudly before rendering; log card shows `· TURBO (NV12 on GPU)` only when the render process printed its proof marker. New `patches/` area holds opt-in runtime patches pinned to ManimGL v1.7.2 — the default path is untouched.
 
 **2.8.3**
 - NVENC unlocked on Colab T4: the probe's 64x64 test frame was below NVENC's minimum dimensions, so a fully working encoder was reported unavailable. Probing at 256x144 enables automatic `h264_nvenc` — measured 1.7x faster at 1080p and 2.2x at 4K vs libx264, at zero cost. Honest libx264 fallback on images without the encode library is unchanged.

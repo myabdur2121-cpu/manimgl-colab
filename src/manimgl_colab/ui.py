@@ -206,7 +206,9 @@ def summary_card(info: dict[str, Any], raw_log: str | None = None) -> str:
         _row("Quality", esc(info.get("quality", "—"))),
         _row("Encoder", esc(info.get("encoder", "libx264"))
              + (f' <span style="color:{YELLOW};">(fallback from h264_nvenc)</span>'
-                if info.get("encoder_fallback") else "")),
+                if info.get("encoder_fallback") else "")
+             + (' <span style="color:#7ee787;">· TURBO (NV12 on GPU)</span>'
+                if info.get("turbo") else "")),
         _row("Frames", esc(info.get("frames", "—"))),
         _row("Render time", f"{info.get('seconds', 0):.2f} s"),
         _row("File size", size_text(info.get("size_mb", 0))),

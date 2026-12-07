@@ -80,6 +80,25 @@ def warm(enable: bool = True):
     return _warm_module.stop()
 
 
+def turbo(enable: bool = True):
+    """Opt-in TURBO frame path: NV12 colour conversion on the GPU.
+
+    Halves the data every frame drags through the GPU->CPU->ffmpeg pipe
+    and removes ffmpeg's CPU-side colour conversion (measured ~2x faster
+    4K renders on a T4; output decodes identical to the classic path).
+
+    Requires the GPU backend with working NVENC — strict policy: a turbo
+    render that cannot run on the GPU fails loudly instead of silently
+    falling back.  Per-cell override: ``--turbo`` / ``--no-turbo``.
+    """
+    from .backends import set_turbo, turbo_default
+
+    set_turbo(enable)
+    state = "ON" if turbo_default() else "OFF"
+    print(f"TURBO (NV12 on GPU) session default: {state}")
+    return turbo_default()
+
+
 __all__ = [
     "backend",
     "create_virtual_environment",
@@ -102,10 +121,11 @@ __all__ = [
     "set_backend",
     "setup",
     "status",
+    "turbo",
     "use_cpu",
     "use_gpu",
     "warm",
     "verify_installation",
 ]
 
-__version__ = "2.8.3"
+__version__ = "2.9.0"
