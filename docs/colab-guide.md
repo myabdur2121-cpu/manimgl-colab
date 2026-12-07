@@ -10,7 +10,7 @@ A fresh notebook to a downloaded video, step by step. Each block below is
 ## Cell 1 — Install + setup (once per runtime, ~1–2 min)
 
 ```python
-!pip install -q git+https://github.com/myabdur212121-afk/manimgl-colab.git
+!pip install -q git+https://github.com/myabdur2121-cpu/manimgl-colab.git
 import manimgl_colab as mc
 mc.setup()
 ```
@@ -106,7 +106,7 @@ again.
 ### Upgrading to the latest version
 
 ```python
-!pip install -q --force-reinstall --no-deps git+https://github.com/myabdur212121-afk/manimgl-colab.git
+!pip install -q --force-reinstall --no-deps git+https://github.com/myabdur2121-cpu/manimgl-colab.git
 import sys
 for m in [m for m in sys.modules if m.startswith("manimgl_colab")]: del sys.modules[m]
 import manimgl_colab as mc; mc.register_magics()

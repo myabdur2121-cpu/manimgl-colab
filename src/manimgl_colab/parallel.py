@@ -99,6 +99,7 @@ def render_parallel(
     warm_misses: list[bool] = [False] * len(ranges)
     results: list[tuple[int, str] | None] = [None] * len(ranges)
     threads: list[threading.Thread] = []
+    frames_seen: dict[int, int] = {}  # worker index -> final frames_total
 
     def worker(index: int, animation_range: tuple[int, int]) -> None:
         chunk_dir = work_root / f"chunk{index}"
@@ -110,6 +111,12 @@ def render_parallel(
 
         def chunk_update(state: ProgressState) -> None:
             states[index] = state
+            # `-n` range renders run tqdm with no known total ("87it [...]"),
+            # so frames_total stays None — track the growing frames_done
+            # instead; its final value is the chunk's real frame count.
+            done = state.frames_total or state.frames_done
+            if done:
+                frames_seen[index] = max(frames_seen.get(index, 0), done)
             aggregate = ProgressState()
             aggregate.phase = "rendering"
             aggregate.frames_done = sum(s.frames_done or 0 for s in states)
@@ -183,4 +190,10 @@ def render_parallel(
         capture_output=True, text=True,
     )
     logs.append("===== ffmpeg concat =====\n" + (concat.stdout or "") + (concat.stderr or ""))
+    if frames_seen:
+        # Marker for the log card: progress states know the real per-chunk
+        # frame totals even when a warm worker's log carries no tqdm lines.
+        logs.append(
+            f"[manimgl-colab] JOBS_FRAMES_TOTAL: {sum(frames_seen.values())}"
+        )
     return concat.returncode, "\n".join(logs), total_plays, start_mode

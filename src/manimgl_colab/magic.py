@@ -29,6 +29,7 @@ from .backends import set_backend, status
 from .errors import (
     ManimGLRenderError,
     display_error_report,
+    display_simple_error,
     load_error_report,
     strip_ansi,
 )
@@ -237,7 +238,20 @@ def register_magics() -> None:
         if not paths.ENV_PYTHON.exists():
             raise FileNotFoundError("ManimGL is not installed. Run mc.setup() first.")
         if backend == "gpu" and not paths.GPU_STATE.exists():
-            set_backend("gpu")  # strict: verify now or fail clearly
+            try:
+                set_backend("gpu")  # strict: verify now or fail clearly
+            except RuntimeError as error:
+                # Pre-render failure: show a clean card instead of the
+                # magic's internal call chain. --ERROR keeps the raw view.
+                if parsed["full_error"]:
+                    raise
+                display_simple_error(
+                    "RuntimeError", str(error),
+                    hint="Use a GPU runtime, or render with --cpu / mc.use_cpu().",
+                )
+                raise ManimGLRenderError(
+                    str(error).splitlines()[0]
+                ) from None
 
         paths.VIDEO_DIR.mkdir(parents=True, exist_ok=True)
         paths.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
@@ -405,6 +419,17 @@ def register_magics() -> None:
             opengl = version_match.group(1).strip() if version_match else None
 
         if return_code != 0:
+            # A failed run can leave ManimGL's working file behind — either a
+            # frameless container or a valid partial video of the plays that
+            # finished before the crash. Both are garbage: `*_temp.mp4` is by
+            # definition an intermediate (success renames it), so drop it
+            # unconditionally; drop frameless leftovers under other names too.
+            for stray in paths.VIDEO_DIR.glob(f"{scene_name}*.mp4"):
+                try:
+                    if stray.name.endswith("_temp.mp4") or _video_is_empty(stray):
+                        stray.unlink()
+                except OSError:
+                    pass
             live.update(ui.failed_strip(scene_name, process_seconds), force=True)
             report = load_error_report(raw_output)
             exception_type, message = display_error_report(
@@ -457,6 +482,25 @@ def register_magics() -> None:
 
         frame_counts = re.findall(r"(\d+)/(\d+)\s*\[", raw_output)
         frames = "1" if is_image else (frame_counts[-1][1] if frame_counts else None)
+        jobs_total = re.search(r"JOBS_FRAMES_TOTAL: (\d+)", raw_output)
+        if not is_image and jobs_total:
+            # Chunk renders run tqdm without a total, so the streamed count
+            # can lag a few frames — prefer the exact count from the file.
+            frames = jobs_total.group(1)
+            try:
+                import subprocess as _sp
+
+                probe = _sp.run(
+                    ["ffprobe", "-v", "error", "-select_streams", "v",
+                     "-show_entries", "stream=nb_frames", "-of", "csv=p=0",
+                     str(output_path)],
+                    capture_output=True, text=True, timeout=30,
+                )
+                exact = probe.stdout.strip()
+                if exact.isdigit() and int(exact) > 0:
+                    frames = exact
+            except (OSError, ValueError):
+                pass
 
         strip_note = None
         if static_fallback:

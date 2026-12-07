@@ -13,7 +13,7 @@ progress, NVENC hardware encoding and experimental parallel rendering.
 
 ```python
 # Cell 1 — install (~1 minute)
-!pip install -q git+https://github.com/myabdur212121-afk/manimgl-colab.git
+!pip install -q git+https://github.com/myabdur2121-cpu/manimgl-colab.git
 import manimgl_colab as mc
 mc.setup()          # installs ManimGL in an isolated venv + registers magics
 ```
@@ -264,7 +264,7 @@ File helpers: `%openfile path.py:114`, `%restorefile path.py`,
 ## Upgrading
 
 ```python
-!pip install -q --force-reinstall --no-deps git+https://github.com/myabdur212121-afk/manimgl-colab.git
+!pip install -q --force-reinstall --no-deps git+https://github.com/myabdur2121-cpu/manimgl-colab.git
 import sys
 for name in [m for m in sys.modules if m.startswith("manimgl_colab")]:
     del sys.modules[name]
@@ -280,6 +280,15 @@ mc.register_magics()
   ~1 min at `-qm` and ~3 min at `-qk` on a Colab T4.
 
 ## Changelog
+
+**2.8.2**
+- Fix: `install_latex()` (slim) now works on current Colab images (Ubuntu 24.04 / Python 3.13) — `preview.sty` comes from the tiny `preview-latex-style` package and `standalone.cls` is extracted without pulling in the full `texlive-latex-extra`.
+- Fix: a failed render no longer leaves an empty `*_temp.mp4` stub in the videos folder.
+- `--gpu` on a CPU-only runtime now shows a clean one-card error (hint included) instead of an internal traceback; `--ERROR` keeps the raw view.
+- `--jobs` renders now report the real total frame count in `%manimgl_log`.
+- File sizes under 1 MB are shown in KB (no more "0.00 MB").
+- Verified end-to-end on real Colab CPU and T4 GPU VMs (Python 3.13.18).
+- All install URLs now point to the repo's new home: github.com/myabdur2121-cpu/manimgl-colab.
 
 **2.8.1**
 - New `docs/` folder: cell-by-cell Colab guide, full flags & magics reference, performance guide, and an internals walkthrough. Quick start stays in the README.

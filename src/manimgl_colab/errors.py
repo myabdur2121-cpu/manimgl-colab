@@ -124,6 +124,28 @@ def strip_ansi(text: str) -> str:
     return ANSI_PATTERN.sub("", text).replace("\r", "\n")
 
 
+def display_simple_error(exception_type: str, message: str, hint: str = "") -> None:
+    """Compact card for failures that happen BEFORE a renderer run exists
+    (e.g. --gpu on a CPU-only runtime). Same look as the compact error view,
+    but with no traceback body — there is no user code to point at."""
+    from IPython.display import HTML, display
+
+    hint_html = (
+        f'<div style="color:{YELLOW}; font-size:12px; margin-top:8px;">'
+        f'💡 {esc(hint)}</div>' if hint else ""
+    )
+    display(HTML(
+        f'<div style="background:{BG}; border:1px solid {BORDER};'
+        f' border-left:3px solid {RED}; border-radius:8px;'
+        f' padding:12px 14px; margin:6px 0; font-family:{MONO};">'
+        f'<div style="color:{RED}; font-weight:bold; font-size:13px;">'
+        f'{esc(exception_type)}</div>'
+        f'<div style="color:{TEXT}; font-size:12px; margin-top:6px;'
+        f' white-space:pre-wrap;">{esc(message)}</div>'
+        f'{hint_html}</div>'
+    ))
+
+
 # ----------------------------------------------------------------------
 # Report loading (structured JSON from error_runner, with a fallback)
 # ----------------------------------------------------------------------

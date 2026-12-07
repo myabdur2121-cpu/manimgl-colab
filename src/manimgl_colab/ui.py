@@ -142,6 +142,13 @@ def progress_card(
     """
 
 
+def size_text(size_mb: float) -> str:
+    """Human size: KB below 1 MB (a 5 KB clip used to show as '0.00 MB')."""
+    if size_mb < 1.0:
+        return f"{size_mb * 1024:.1f} KB"
+    return f"{size_mb:.2f} MB"
+
+
 def finished_strip(
     *,
     scene: str,
@@ -161,7 +168,7 @@ def finished_strip(
       <span><span style="color:{GREEN};">✔</span>
         <span style="color:{TEXT};"> {esc(scene)}</span>
         &nbsp;{backend_badge(backend, renderer)}</span>
-      <span>{note_part}{seconds:.1f}s · {size_mb:.2f} MB · details: %manimgl_log</span>
+      <span>{note_part}{seconds:.1f}s · {size_text(size_mb)} · details: %manimgl_log</span>
     </div>
     """
 
@@ -202,7 +209,7 @@ def summary_card(info: dict[str, Any], raw_log: str | None = None) -> str:
                 if info.get("encoder_fallback") else "")),
         _row("Frames", esc(info.get("frames", "—"))),
         _row("Render time", f"{info.get('seconds', 0):.2f} s"),
-        _row("File size", f"{info.get('size_mb', 0):.2f} MB"),
+        _row("File size", size_text(info.get("size_mb", 0))),
         _row("Output", f'<code style="font-size:12px;">{esc(info.get("path", "—"))}</code>'),
         _row("Type", "PNG image (static)" if info.get("output_type") == "image" else "MP4 video"),
         _row("Workers", esc(info.get("jobs", 1))),

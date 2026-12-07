@@ -16,6 +16,7 @@ Switching between the two later is safe; the original template is backed up.
 from __future__ import annotations
 
 import shutil
+from pathlib import Path
 
 from . import paths
 from .shell import apt, run
@@ -25,6 +26,9 @@ SLIM_PACKAGES = [
     "texlive-latex-recommended",
     "texlive-fonts-recommended",
     "texlive-science",
+    # ManimGL's generated documents use \documentclass[preview]{standalone};
+    # preview.sty ships in this tiny (~350 KB) package on Ubuntu/Colab images.
+    "preview-latex-style",
     "dvisvgm",
     "cm-super",
 ]
@@ -108,6 +112,52 @@ def _swap_default_preamble(slim: bool) -> None:
         print("Could not locate the default template; preamble left unchanged.")
 
 
+def _kpse_found(name: str) -> bool:
+    """True when kpsewhich can resolve a TeX input file by name."""
+    output = run(["kpsewhich", name], quiet=True, capture=True, check=False)
+    return bool((output or "").strip())
+
+
+def _ensure_standalone_class() -> None:
+    """Make standalone.cls available without the full texlive-latex-extra.
+
+    On current Colab images (Ubuntu 24.04) standalone.cls ships only inside
+    texlive-latex-extra (~200 MB installed). ManimGL hardcodes
+    ``\\documentclass[preview]{standalone}``, so slim mode would break Tex.
+    Instead of installing the whole package we download its .deb once and
+    copy just the standalone class files into the local texmf tree.
+    """
+    if _kpse_found("standalone.cls"):
+        return
+    print("Fetching standalone.cls (slim extraction, no full texlive-latex-extra)...",
+          flush=True)
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            run(["bash", "-c",
+                 f"cd {tmp} && apt-get download -qq texlive-latex-extra && "
+                 f"dpkg-deb -x texlive-latex-extra*.deb {tmp}/x"],
+                quiet=True, capture=True)
+            source = Path(tmp) / "x/usr/share/texlive/texmf-dist/tex/latex/standalone"
+            dest = Path("/usr/local/share/texmf/tex/latex/standalone")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(source, dest)
+            run(["mktexlsr"], quiet=True, capture=True, check=False)
+        except Exception as error:  # noqa: BLE001 — fall back to the big package
+            print(f"(extraction failed: {error}; installing texlive-latex-extra instead)")
+            apt(["install", "-y", "-qq", "--no-install-recommends",
+                 "texlive-latex-extra"], quiet=True)
+            run(["mktexlsr"], quiet=True, capture=True, check=False)
+    if not _kpse_found("standalone.cls"):
+        raise RuntimeError(
+            "standalone.cls is still missing after installation. "
+            "Run mc.install_latex(slim=False) for the full LaTeX set."
+        )
+
+
 def is_latex_installed() -> bool:
     return shutil.which("latex") is not None and shutil.which("dvisvgm") is not None
 
@@ -135,6 +185,9 @@ def install_latex(*, slim: bool = True) -> None:
             apt(["install", "-y", "-qq", "tipa"], quiet=True)
         except RuntimeError:
             print("(tipa package unavailable; texlive-fonts-extra may already provide it)")
+
+    if slim:
+        _ensure_standalone_class()
 
     _swap_default_preamble(slim)
 
