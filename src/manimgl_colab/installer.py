@@ -184,11 +184,37 @@ def verify_installation() -> None:
     print("manimlib import: OK\nffmpeg: OK")
 
 
+def install_plugins(packages: list[str] | tuple[str, ...]) -> None:
+    """Install extra pip packages INTO the isolated render environment.
+
+    Scenes render inside an isolated venv, so a plain ``!pip install``
+    in Colab never reaches them. Anything a scene imports beyond the
+    ManimGL stack must be installed here. Fails loudly — a half-working
+    plugin would surface later as a confusing scene ImportError.
+    """
+    names = [str(p).strip() for p in packages if str(p).strip()]
+    if not names:
+        return
+    if not paths.ENV_PYTHON.exists():
+        raise FileNotFoundError(
+            "The isolated render environment does not exist yet — "
+            "run mc.setup() first."
+        )
+    print(f"Installing into the render environment: {', '.join(names)}",
+          flush=True)
+    run(
+        [str(paths.ENV_PYTHON), "-m", "pip", "install", "-q", *names],
+        quiet=True, capture=True,
+    )
+    print("Plugins installed ✅", flush=True)
+
+
 def setup(
     *,
     backend: str | None = None,
     register_magics: bool = True,
     force: bool = False,
+    plugins: list[str] | tuple[str, ...] | None = None,
 ) -> None:
     """Run the complete safe Colab installation.
 
@@ -197,6 +223,9 @@ def setup(
             Defaults to keeping the previously saved choice (or ``cpu``).
         register_magics: Register ``%%manimgl`` and helper magics.
         force: Delete and rebuild the environment and source checkout.
+        plugins: Extra pip packages to install into the isolated render
+            environment (what scenes can import). Same as
+            ``mc.plugins(...)`` afterwards.
     """
     print("=" * 70)
     print("manimgl-colab setup  (one engine, CPU/GPU switchable)")
@@ -212,6 +241,8 @@ def setup(
     install_manimgl(force=force)
     prepare_directories()
     verify_installation()
+    if plugins:
+        install_plugins(plugins)
 
     if backend is not None:
         from .backends import set_backend

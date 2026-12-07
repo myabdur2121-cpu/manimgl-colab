@@ -41,6 +41,10 @@ def _base_render_env() -> dict[str, str]:
     environment["PYOPENGL_PLATFORM"] = "egl"
     environment["XDG_RUNTIME_DIR"] = str(paths.RUNTIME_DIR)
     environment["PYTHONUNBUFFERED"] = "1"
+    # Let scenes import helper modules that live next to the notebook
+    # (e.g. /content/my_helpers.py). Deliberately REPLACES any inherited
+    # PYTHONPATH: Colab's own entries must not leak into the isolated env.
+    environment["PYTHONPATH"] = str(paths.ROOT)
     environment["MANIMGL_ERROR_REPORT"] = str(paths.ERROR_REPORT)
     environment["MANIMGL_CELL_FILE"] = str(paths.SCENE_FILE)
     for name in _SCRUB_VARIABLES:

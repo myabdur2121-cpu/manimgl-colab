@@ -358,6 +358,17 @@ def register_magics() -> None:
             token == "-n" or token.startswith("--start_at")
             for token in parsed["extra"]
         )
+        if user_sets_n and parsed["jobs"] > 1:
+            # --jobs slices the scene with -n internally; combining it with
+            # a manual -n would silently render the wrong range. Refuse the
+            # ambiguity loudly and do the predictable thing: honour -n.
+            display(HTML(
+                f'<div style="color:{ui.YELLOW}; font:12px {ui.MONO};'
+                f' margin:4px 0;">⚠️ -n and --jobs cannot be combined'
+                f" (--jobs uses -n internally to split the scene)."
+                f" Rendering serially with your -n range.</div>"
+            ))
+            parsed["jobs"] = 1
         cache_sig = None
         cache_mode, cache_meta = "off", None
         if (cache_requested and not parsed["image_only"]

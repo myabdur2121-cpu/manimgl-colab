@@ -81,4 +81,6 @@ mc.status_report()          # status as a dict
 mc.nvenc_available()        # NVENC hardware encoder check
 mc.cache(False)             # smart scene cache off for the session
 mc.cache_clear()            # wipe all cached scene renders
+mc.plugins("pandas")        # extra packages INTO the render env
+mc.setup(plugins=[...])     # same, at setup time
 ```

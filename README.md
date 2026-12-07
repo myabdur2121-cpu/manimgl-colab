@@ -332,6 +332,22 @@ Renders using `Tex`/`TexText` fail with a clear hint until LaTeX is installed.
 
 ---
 
+## Plugins & your own modules
+
+Scenes render inside an **isolated environment**, so a plain `!pip install`
+in the notebook never reaches them. Install what your scenes import with:
+
+```python
+mc.plugins("pandas", "scipy")            # anytime after setup
+mc.setup(plugins=["pandas", "scipy"])    # or at setup time
+```
+
+Your own helper files work out of the box: anything in `/content`
+(e.g. `/content/my_helpers.py`) is importable from scenes —
+`from my_helpers import build_graph`.
+
+---
+
 ## Editor comfort
 
 `setup()` also enables an **editor bridge** so Colab's language server resolves
@@ -362,6 +378,11 @@ mc.register_magics()
   ~1 min at `-qm` and ~3 min at `-qk` on a Colab T4.
 
 ## Changelog
+
+**2.12.0**
+- **`mc.plugins("pandas", ...)` / `mc.setup(plugins=[...])`**: install extra pip packages into the isolated render environment (a notebook `!pip install` never reaches it).
+- **`/content` on the scene import path**: helper modules next to the notebook (`/content/my_helpers.py`) are now importable from scenes; Colab's own PYTHONPATH no longer leaks into the render environment.
+- **`-n` + `--jobs` guard**: the combination is refused loudly (jobs uses `-n` internally); the render proceeds serially honouring your `-n`.
 
 **2.11.0**
 - **Smart scene cache (default ON)**: per-scene replay/extend of the previous successful render. Unchanged cell → instant replay of the cached video; appending `self.play(...)` lines at the end of `construct` → only the new animations render (`-n`) and are joined onto the cached head with a verified lossless stream copy; any other change → honest full render. AST-guarded append detection (module-level/class edits always re-render), frame-count-verified joins (ffmpeg's silent-truncation trap is caught), encoder-fallback renders are never cached, failed renders never poison the cache. `--cache`/`--no-cache` per cell, `mc.cache(False)` per session, `mc.cache_clear()` to wipe. Skipped for `--jobs`, `-s/--image`, manual `-n`. Documented limits: external asset changes and unseeded randomness are invisible to the cache. Measured on T4: Epic3D 720p30 full 56.8 s, append-two-plays 11.3 s, unchanged replay 0.4 s; splice-point frames verified identical to a from-scratch render.

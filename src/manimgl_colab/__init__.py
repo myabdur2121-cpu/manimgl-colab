@@ -117,6 +117,22 @@ def vec(enable: bool = True):
     return vec_default()
 
 
+def plugins(*packages: str):
+    """Install extra pip packages into the isolated render environment.
+
+    Scenes render in their own venv — a plain ``!pip install`` in the
+    notebook never reaches them. Use this for anything your scenes
+    import beyond ManimGL::
+
+        mc.plugins("pandas", "scipy")
+
+    Also available at setup time: ``mc.setup(plugins=["pandas"])``.
+    """
+    from .installer import install_plugins
+
+    install_plugins(packages)
+
+
 def cache(enable: bool = True):
     """Smart scene cache (default ON): skip re-rendering what hasn't changed.
 
@@ -163,6 +179,7 @@ __all__ = [
     "patch_manimgl_source",
     "prepare_directories",
     "nvenc_available",
+    "plugins",
     "prepare_gpu",
     "probe",
     "status_report",
@@ -178,4 +195,4 @@ __all__ = [
     "verify_installation",
 ]
 
-__version__ = "2.11.0"
+__version__ = "2.12.0"
