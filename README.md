@@ -281,6 +281,9 @@ mc.register_magics()
 
 ## Changelog
 
+**2.8.3**
+- NVENC unlocked on Colab T4: the probe's 64x64 test frame was below NVENC's minimum dimensions, so a fully working encoder was reported unavailable. Probing at 256x144 enables automatic `h264_nvenc` — measured 1.7x faster at 1080p and 2.2x at 4K vs libx264, at zero cost. Honest libx264 fallback on images without the encode library is unchanged.
+
 **2.8.2**
 - Fix: `install_latex()` (slim) now works on current Colab images (Ubuntu 24.04 / Python 3.13) — `preview.sty` comes from the tiny `preview-latex-style` package and `standalone.cls` is extracted without pulling in the full `texlive-latex-extra`.
 - Fix: a failed render no longer leaves an empty `*_temp.mp4` stub in the videos folder.

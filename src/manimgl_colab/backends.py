@@ -261,7 +261,10 @@ def nvenc_available(*, refresh: bool = False) -> bool:
     try:
         result = subprocess.run(
             ["ffmpeg", "-hide_banner", "-loglevel", "error",
-             "-f", "lavfi", "-i", "color=black:s=64x64:d=0.1",
+             # NVENC hardware rejects frames below its minimum dimensions
+             # ("invalid param (8)"), so a 64x64 probe reports False even on
+             # a fully working T4 — 256x144 is small but safely above it.
+             "-f", "lavfi", "-i", "color=black:s=256x144:d=0.1",
              "-c:v", "h264_nvenc", "-f", "null", "-"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20,
         )
