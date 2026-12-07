@@ -52,6 +52,7 @@ Facts worth remembering:
 | `--ERROR` | full ManimCE-style traceback (default error view shows only *your* code frames) |
 | `-v LEVEL` | engine log verbosity |
 | `--no-prerun` | skip the frame-counting pre-pass |
+| `--cache` / `--no-cache` | per-cell override of the default-on smart scene cache |
 | `--display-width W` | notebook player width in px (height auto; default 560) |
 | `--display-height H` | notebook player height in px (width auto) — ideal for vertical videos |
 
@@ -78,4 +79,6 @@ mc.warm() / mc.warm(False)  # warm worker on/off
 mc.install_latex(slim=True) # on-demand LaTeX
 mc.status_report()          # status as a dict
 mc.nvenc_available()        # NVENC hardware encoder check
+mc.cache(False)             # smart scene cache off for the session
+mc.cache_clear()            # wipe all cached scene renders
 ```

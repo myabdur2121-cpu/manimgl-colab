@@ -147,12 +147,38 @@ def _maybe_apply_vec() -> None:
         print(f"[manimgl-colab] VEC disabled (loader error: {error})", flush=True)
 
 
+def _apply_play_counter() -> None:
+    """Print ``[manimgl-colab] NUM_PLAYS: n`` when a scene finishes.
+
+    The smart cache needs the exact number of ``self.play`` calls to know
+    where a future appended render may resume (``-n n``).  ManimGL itself
+    counts every play — including ones fast-forwarded by ``-n`` — in
+    ``Scene.num_plays``, so wrapping ``tear_down`` reports the true total.
+    Best-effort: a failure here must never affect the render.
+    """
+    try:
+        from manimlib.scene.scene import Scene
+
+        original_tear_down = Scene.tear_down
+
+        def tear_down(self):  # noqa: ANN001 — manimlib signature
+            print(
+                f"[manimgl-colab] NUM_PLAYS: {self.num_plays}", flush=True,
+            )
+            return original_tear_down(self)
+
+        Scene.tear_down = tear_down
+    except Exception:  # noqa: BLE001 — cache bookkeeping only
+        pass
+
+
 def main() -> None:
     try:
         from manimlib.__main__ import main as manimgl_main
 
         _maybe_apply_turbo()
         _maybe_apply_vec()
+        _apply_play_counter()
         manimgl_main()
     except BaseException as error:
         _write_report(error)

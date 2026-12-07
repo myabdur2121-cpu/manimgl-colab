@@ -117,8 +117,39 @@ def vec(enable: bool = True):
     return vec_default()
 
 
+def cache(enable: bool = True):
+    """Smart scene cache (default ON): skip re-rendering what hasn't changed.
+
+    Each successful render is remembered per scene.  Re-running an
+    unchanged cell replays the cached video instantly; appending code to
+    the end of a cell renders only the new ``self.play`` calls and joins
+    them onto the cached head losslessly.  Any other edit re-renders in
+    full.  Known limits: external asset changes and unseeded randomness
+    are invisible to the cache — use ``--no-cache`` for such scenes.
+    ``mc.cache(False)`` turns it off for the session; ``mc.cache_clear()``
+    wipes stored renders.
+    """
+    from .scene_cache import cache_default, set_cache
+
+    set_cache(enable)
+    print(f"Smart scene cache session default: "
+          f"{'ON' if cache_default() else 'OFF'}")
+    return cache_default()
+
+
+def cache_clear():
+    """Delete every cached scene render; returns how many were removed."""
+    from .scene_cache import clear
+
+    removed = clear()
+    print(f"Scene cache cleared ({removed} scene{'s' if removed != 1 else ''}).")
+    return removed
+
+
 __all__ = [
     "backend",
+    "cache",
+    "cache_clear",
     "create_virtual_environment",
     "detect_nvidia_gpu",
     "download_manimgl",
@@ -147,4 +178,4 @@ __all__ = [
     "verify_installation",
 ]
 
-__version__ = "2.10.0"
+__version__ = "2.11.0"

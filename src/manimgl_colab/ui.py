@@ -217,6 +217,11 @@ def summary_card(info: dict[str, Any], raw_log: str | None = None) -> str:
         _row("Workers", esc(info.get("jobs", 1))),
         _row("Start", esc(info.get("start_mode", "cold"))),
     ]
+    if info.get("cache") and info["cache"] not in ("off", "miss"):
+        rows.insert(1, _row(
+            "Cache",
+            f'<span style="color:#7ee787;">{esc(info["cache"])}</span>',
+        ))
     if info.get("gpu_peak"):
         rows.append(_row("GPU peak", esc(info["gpu_peak"])))
     if info.get("cpu_peak"):

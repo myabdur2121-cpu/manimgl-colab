@@ -16,6 +16,7 @@ Flags: -ql -qm -qh -qp -qk --draft | --gpu --cpu | -v LEVEL | --ERROR
        --no-prerun --verbose --jobs N --fps N -sql/-sqm/-sqh/-sqk (9:16 shorts) -s/--image --cold --display-width W | --display-height H --progress-off
        --turbo/--no-turbo (opt-in NV12-on-GPU frame path; needs GPU+NVENC)
        --vec/--no-vec (batched surface point generation; default ON)
+       --cache/--no-cache (smart scene cache: replay/extend the previous render; default ON)
 """
 
 from __future__ import annotations
@@ -83,6 +84,7 @@ def _parse_line(line: str) -> dict:
         "fps_override": None,
         "turbo_override": None,
         "vec_override": None,
+        "cache_override": None,
         "extra": [],
     }
 
@@ -106,6 +108,10 @@ def _parse_line(line: str) -> dict:
             parsed["vec_override"] = True
         elif normalized == "--no-vec":
             parsed["vec_override"] = False
+        elif normalized == "--cache":
+            parsed["cache_override"] = True
+        elif normalized == "--no-cache":
+            parsed["cache_override"] = False
         elif option in ("-s", "--image"):
             # ManimGL's own machinery: skip_animations + write_file
             # => save_last_frame (config.py:272). Renders a PNG still.
@@ -341,6 +347,49 @@ def register_magics() -> None:
             vec_requested = vec_default()
         environment["MANIMGL_COLAB_VEC"] = "1" if vec_requested else "0"
 
+        # Smart scene cache (default ON): replay or extend the previous
+        # successful render of this scene when source + flags allow it.
+        from . import scene_cache
+
+        cache_requested = parsed["cache_override"]
+        if cache_requested is None:
+            cache_requested = scene_cache.cache_default()
+        user_sets_n = any(
+            token == "-n" or token.startswith("--start_at")
+            for token in parsed["extra"]
+        )
+        cache_sig = None
+        cache_mode, cache_meta = "off", None
+        if (cache_requested and not parsed["image_only"]
+                and parsed["jobs"] == 1 and not user_sets_n):
+            import json as _json
+
+            from . import __version__ as _pkg_version
+
+            # Everything that can change the output video belongs in the
+            # signature. VEC is deliberately absent: its frames are proven
+            # bit-identical, so toggling it must not invalidate the cache.
+            cache_sig = _json.dumps([
+                _pkg_version, backend, parsed["render_options"],
+                parsed["fps_override"], encoder, turbo_active,
+                sorted(parsed["extra"]),
+            ])
+            cache_mode, cache_meta = scene_cache.plan(
+                scene_name, source_text, cache_sig,
+            )
+        cache_status = cache_mode
+        cache_extra_backup = list(parsed["extra"])
+        if cache_mode == "partial":
+            # Render only the appended plays; ManimGL fast-forwards the
+            # state of the first N without drawing frames. The prerun
+            # counting pre-pass is skipped: it has never been exercised
+            # together with -n, and the exact frame count comes from
+            # ffprobe after the join anyway.
+            parsed["extra"] = [
+                *parsed["extra"], "-n", str(cache_meta["num_plays"]),
+            ]
+            parsed["prerun"] = False
+
         def build_command(extra_encoder_args: list[str]) -> list[str]:
             command = [
                 str(paths.ENV_PYTHON),
@@ -424,7 +473,17 @@ def register_magics() -> None:
             )
 
         num_plays = None
-        if parsed["jobs"] > 1:
+        if cache_mode == "full":
+            # Nothing changed — replay the cached video, render nothing.
+            import shutil as _shutil
+
+            _shutil.copyfile(
+                scene_cache.cached_video(scene_name), expected_video,
+            )
+            return_code, raw_output = 0, "[manimgl-colab] CACHE: full hit"
+            parsed["start_mode"] = "cache"
+            num_plays = cache_meta.get("num_plays")
+        elif parsed["jobs"] > 1:
             from .parallel import render_parallel
 
             return_code, raw_output, num_plays, jobs_mode = render_parallel(
@@ -462,6 +521,10 @@ def register_magics() -> None:
         version_match = re.search(r"\[manimgl-colab\] GL_VERSION: (.+)", raw_output)
         if version_match:
             opengl = version_match.group(1).strip()
+        if cache_mode == "full" and cache_meta:
+            # No render happened — report the proven facts of the cached one.
+            renderer = cache_meta.get("renderer")
+            opengl = cache_meta.get("opengl")
 
         if (return_code != 0 and parsed.get("start_mode") == "warm"
                 and backend == "gpu" and "not NVIDIA" in raw_output):
@@ -508,6 +571,55 @@ def register_magics() -> None:
             }, raw_output)
             raise ManimGLRenderError(f"{exception_type}: {message}") from None
 
+        if cache_mode == "partial":
+            # The fresh file holds ONLY the appended plays — join it onto
+            # the cached head (lossless stream copy, same codec by
+            # signature). An empty tail means the appended code drew no
+            # frames: the cached video already IS the full output.
+            head_video = scene_cache.cached_video(scene_name)
+            if not expected_video.exists():
+                candidates = sorted(
+                    (path for path in paths.VIDEO_DIR.glob(f"{scene_name}*.mp4")
+                     if ".cache" not in path.name),
+                    key=lambda path: path.stat().st_mtime, reverse=True,
+                )
+                if candidates:
+                    expected_video = candidates[0]
+            if not expected_video.exists() or _video_is_empty(expected_video):
+                import shutil as _shutil
+
+                _shutil.copyfile(head_video, expected_video)
+                cache_status = "partial (nothing new to draw)"
+            else:
+                tail_video = expected_video.with_name(
+                    f"{scene_name}.cache_tail.mp4"
+                )
+                expected_video.replace(tail_video)
+                if scene_cache.concat(head_video, tail_video, expected_video):
+                    cache_status = (
+                        f"partial (reused {cache_meta['num_plays']} plays)"
+                    )
+                else:
+                    # Join failed — never ship a tail-only video. Redo the
+                    # whole scene honestly without the cache.
+                    parsed["extra"] = cache_extra_backup
+                    return_code, rerun_output = _stream(
+                        build_command(encoder_args)
+                    )
+                    raw_output += "\n" + rerun_output
+                    cache_status = "miss (concat failed)"
+                    cache_mode = "miss"
+                    process_seconds = time.perf_counter() - render_start
+                    if return_code != 0:
+                        raise ManimGLRenderError(
+                            "Cache concat failed and the full re-render "
+                            "also failed — see %manimgl_log."
+                        )
+                try:
+                    tail_video.unlink()
+                except OSError:
+                    pass
+
         expected_image = paths.VIDEO_DIR / f"{scene_name}.png"
         static_fallback = False
         if not parsed["image_only"]:
@@ -545,11 +657,13 @@ def register_magics() -> None:
 
         frame_counts = re.findall(r"(\d+)/(\d+)\s*\[", raw_output)
         frames = "1" if is_image else (frame_counts[-1][1] if frame_counts else None)
+        if cache_mode == "full" and cache_meta:
+            frames = cache_meta.get("frames") or frames
         jobs_total = re.search(r"JOBS_FRAMES_TOTAL: (\d+)", raw_output)
-        if not is_image and jobs_total:
-            # Chunk renders run tqdm without a total, so the streamed count
-            # can lag a few frames — prefer the exact count from the file.
-            frames = jobs_total.group(1)
+        if not is_image and (jobs_total or cache_mode == "partial"):
+            # Chunk/tail renders stream a partial count — prefer the exact
+            # frame count probed from the finished file.
+            frames = jobs_total.group(1) if jobs_total else frames
             try:
                 import subprocess as _sp
 
@@ -565,11 +679,41 @@ def register_magics() -> None:
             except (OSError, ValueError):
                 pass
 
+        # Honest: True only when the render output carries the proof marker
+        # printed by the patch inside the render process (cached hits report
+        # the proven facts stored with the cached render).
+        turbo_done = turbo_active and "[manimgl-colab] TURBO" in raw_output
+        vec_done = vec_requested and "[manimgl-colab] VEC:" in raw_output
+        if cache_mode == "full" and cache_meta:
+            turbo_done = bool(cache_meta.get("turbo"))
+            vec_done = bool(cache_meta.get("vec"))
+
+        plays_marker = re.findall(r"\[manimgl-colab\] NUM_PLAYS: (\d+)", raw_output)
+        total_plays = int(plays_marker[-1]) if plays_marker else None
+        if cache_mode == "full" and cache_meta:
+            total_plays = cache_meta.get("num_plays")
+        elif total_plays is None and num_plays:
+            total_plays = num_plays  # --jobs counting pass
+
         strip_note = None
         if static_fallback:
             strip_note = "static scene → image (PNG)"
         elif parsed["image_only"]:
             strip_note = "image (PNG)"
+        elif cache_mode == "full" and cache_meta:
+            old_seconds = cache_meta.get("seconds")
+            strip_note = "cache: replayed unchanged scene" + (
+                f" (saved ~{old_seconds:.0f}s)" if old_seconds else ""
+            )
+            cache_status = strip_note[len("cache: "):]
+        elif cache_mode == "partial":
+            reused = cache_meta["num_plays"]
+            fresh = (total_plays - reused) if total_plays else None
+            if cache_status.startswith("partial"):
+                strip_note = f"cache: {reused} old" + (
+                    f" + {fresh} new plays" if fresh is not None else " plays + new"
+                )
+                cache_status = strip_note[len("cache: "):]
         live.update(ui.finished_strip(
             scene=scene_name, backend=backend, renderer=renderer,
             seconds=process_seconds, size_mb=size_mb, note=strip_note,
@@ -610,10 +754,9 @@ def register_magics() -> None:
             "quality": parsed["quality_label"],
             "encoder": encoder,
             "encoder_fallback": encoder.endswith("(fallback)"),
-            # Honest: True only when the render output carries the proof
-            # marker printed by the turbo patch inside the render process.
-            "turbo": turbo_active and "[manimgl-colab] TURBO" in raw_output,
-            "vec": vec_requested and "[manimgl-colab] VEC:" in raw_output,
+            "turbo": turbo_done,
+            "vec": vec_done,
+            "cache": cache_status,
             "frames": frames or "—",
             "seconds": process_seconds,
             "total_seconds": time.perf_counter() - total_start,
@@ -633,6 +776,32 @@ def register_magics() -> None:
             ) if gpu_monitor else None,
             "gpu_verified": bool(renderer and is_nvidia_renderer(renderer)),
         }, raw_output)
+
+        if (cache_sig is not None and not is_image and cache_mode != "full"
+                and total_plays and expected_video.exists()
+                # A mid-run encoder fallback makes the video differ from
+                # what the signature promises — never cache that.
+                and not encoder.endswith("(fallback)")):
+            # "seconds" = honest cost of producing this exact video from
+            # scratch: a partial render's own time plus the cached head's.
+            full_cost = process_seconds
+            if cache_mode == "partial" and cache_meta:
+                full_cost += cache_meta.get("seconds") or 0
+            scene_cache.store(
+                scene_name,
+                source=source_text,
+                signature=cache_sig,
+                video=expected_video,
+                num_plays=total_plays,
+                snapshot={
+                    "renderer": renderer,
+                    "opengl": opengl,
+                    "frames": frames,
+                    "turbo": turbo_done,
+                    "vec": vec_done,
+                    "seconds": round(full_cost, 1),
+                },
+            )
 
     # ------------------------------------------------------------------
     # Magics

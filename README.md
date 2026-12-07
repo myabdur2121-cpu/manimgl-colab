@@ -109,6 +109,37 @@ verification). Opt out with `mc.vec(False)` or per cell with `--no-vec`.
 Implementation: `src/manimgl_colab/patches/vec_surface.py` (pinned to
 ManimGL v1.7.2).
 
+### Smart scene cache (default ON)
+
+Every successful render is remembered per scene (video + exact cell source
++ a flag signature) under `/content/manimgl_cache/`. On the next render of
+the same scene:
+
+- **Unchanged cell** → the cached video is replayed instantly — zero
+  rendering. The report shows `cache: replayed unchanged scene (saved ~Ns)`.
+- **You only appended `self.play(...)` lines at the end of `construct`** →
+  only the new animations render (ManimGL `-n`), then the cached head and
+  the fresh tail are joined with a lossless ffmpeg stream copy. The report
+  shows `cache: N old + M new plays`.
+- **Any other edit** (changed line, new method, module-level code, different
+  quality/encoder/turbo flags) → honest full render, cache refreshed.
+
+Correctness is guarded, not assumed: the "append" case is verified on the
+AST (the only allowed difference is extra statements at the end of that
+scene's `construct` body — appended code runs *after* the old plays, so the
+reused head is exactly what a full render would produce), and every join is
+verified frame-count-exact before it is accepted; on any doubt the scene is
+simply re-rendered in full.
+
+Known limits (documented, not hidden): the cache cannot see changes in
+**external assets** (images/SVGs edited on disk without a source change)
+and **unseeded randomness** makes the appended tail differ from what a full
+rerun would produce. For such scenes use `--no-cache`.
+
+Controls: `--cache` / `--no-cache` per cell, `mc.cache(False)` for the
+session, `mc.cache_clear()` to wipe stored renders. Caching is skipped for
+`--jobs`, `-s/--image` and manual `-n` renders.
+
 ---
 
 ## `%%manimgl` — the cell magic
@@ -135,6 +166,7 @@ ManimGL v1.7.2).
 | `--cold` | force the classic isolated start even when warm mode is on |
 | `--turbo` / `--no-turbo` | per-cell override of the opt-in **TURBO** frame path (see below) |
 | `--vec` / `--no-vec` | per-cell override of the default-on **VEC** surface patch (see below) |
+| `--cache` / `--no-cache` | per-cell override of the default-on **smart scene cache** (see below) |
 | `--verbose` / `-v` | stream the raw ManimGL log while rendering |
 | `--ERROR` | full ManimCE-style traceback (library frames included); default shows only your code |
 | `--display-width W` | video player width in px (default 640) |
@@ -324,6 +356,9 @@ mc.register_magics()
   ~1 min at `-qm` and ~3 min at `-qk` on a Colab T4.
 
 ## Changelog
+
+**2.11.0**
+- **Smart scene cache (default ON)**: per-scene replay/extend of the previous successful render. Unchanged cell → instant replay of the cached video; appending `self.play(...)` lines at the end of `construct` → only the new animations render (`-n`) and are joined onto the cached head with a verified lossless stream copy; any other change → honest full render. AST-guarded append detection (module-level/class edits always re-render), frame-count-verified joins (ffmpeg's silent-truncation trap is caught), encoder-fallback renders are never cached, failed renders never poison the cache. `--cache`/`--no-cache` per cell, `mc.cache(False)` per session, `mc.cache_clear()` to wipe. Skipped for `--jobs`, `-s/--image`, manual `-n`. Documented limits: external asset changes and unseeded randomness are invisible to the cache.
 
 **2.10.0**
 - **VEC (default ON)**: batched surface point generation — ManimGL built every Surface one Python call per grid point (`np.apply_along_axis`); profiling showed ~42 % of a surface-heavy render there. VEC evaluates the whole uv-grid in one numpy call and gives Sphere/Torus/Disk3D/Square3D numpy formulas: surface construction 10.2 s → 0.29 s (~35×) on a T4, applied in render AND counting pass, effective at every resolution. Identity-preserving: sample-point verification + automatic per-point fallback for non-array uv-functions; verified frame diff 0 vs stock. `mc.vec(False)` / `--no-vec` to disable. T4 end-to-end: surface demo 6.4→4.6 s, with TURBO 3.0 s; Epic3D 720p 91→49 s.
