@@ -91,6 +91,24 @@ renders with `· TURBO (NV12 on GPU)`. Implementation lives in
 `src/manimgl_colab/patches/` (runtime monkeypatch pinned to ManimGL v1.7.2;
 the default path is untouched).
 
+### VEC — batched surface building (default ON)
+
+Stock ManimGL builds every `Surface` (Sphere, Torus, wave carpets, …) with
+**one Python call per grid point** — profiling a surface-heavy scene showed
+~42 % of the whole render inside that single function (1.9 million calls).
+VEC evaluates the whole grid in **one numpy call** (~35× faster surface
+construction: 10.2 s → 0.29 s measured on a T4), in both the render and the
+counting pass. Unlike TURBO this helps at **every** resolution — surface
+construction cost does not depend on output size.
+
+It is identity-preserving, so it is ON by default: the batch result is
+verified against the original formula at sample grid points, and any
+uv-function that cannot take arrays silently falls back to the exact
+per-point path. Decoded output is bit-identical (frame diff 0 in the T4
+verification). Opt out with `mc.vec(False)` or per cell with `--no-vec`.
+Implementation: `src/manimgl_colab/patches/vec_surface.py` (pinned to
+ManimGL v1.7.2).
+
 ---
 
 ## `%%manimgl` — the cell magic
@@ -116,6 +134,7 @@ the default path is untouched).
 | `--display-width W` / `--display-height H` | notebook player size in px (one or the other — the free side follows the video's aspect; file pixels unaffected) |
 | `--cold` | force the classic isolated start even when warm mode is on |
 | `--turbo` / `--no-turbo` | per-cell override of the opt-in **TURBO** frame path (see below) |
+| `--vec` / `--no-vec` | per-cell override of the default-on **VEC** surface patch (see below) |
 | `--verbose` / `-v` | stream the raw ManimGL log while rendering |
 | `--ERROR` | full ManimCE-style traceback (library frames included); default shows only your code |
 | `--display-width W` | video player width in px (default 640) |
@@ -305,6 +324,9 @@ mc.register_magics()
   ~1 min at `-qm` and ~3 min at `-qk` on a Colab T4.
 
 ## Changelog
+
+**2.10.0**
+- **VEC (default ON)**: batched surface point generation — ManimGL built every Surface one Python call per grid point (`np.apply_along_axis`); profiling showed ~42 % of a surface-heavy render there. VEC evaluates the whole uv-grid in one numpy call and gives Sphere/Torus/Disk3D/Square3D numpy formulas: surface construction 10.2 s → 0.29 s (~35×) on a T4, applied in render AND counting pass, effective at every resolution. Identity-preserving: sample-point verification + automatic per-point fallback for non-array uv-functions; verified frame diff 0 vs stock. `mc.vec(False)` / `--no-vec` to disable. T4 end-to-end: surface demo 6.4→4.6 s, with TURBO 3.0 s; Epic3D 720p 91→49 s.
 
 **2.9.0**
 - **TURBO (opt-in, experimental)**: GPU-side NV12 colour conversion for the movie pipe — `mc.turbo()` session default plus `--turbo`/`--no-turbo` per cell. Two fragment-shader passes emit NV12 on the GPU (vflip folded in for free), halving pipe traffic and removing ffmpeg's CPU swscale stage. Measured on T4: 1080p 5.2→3.4 s, 4K 15.0→9.2 s, output pixel-identical (BT.601). Strict: turbo without GPU+NVENC fails loudly before rendering; log card shows `· TURBO (NV12 on GPU)` only when the render process printed its proof marker. New `patches/` area holds opt-in runtime patches pinned to ManimGL v1.7.2 — the default path is untouched.

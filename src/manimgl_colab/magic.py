@@ -15,6 +15,7 @@ Examples::
 Flags: -ql -qm -qh -qp -qk --draft | --gpu --cpu | -v LEVEL | --ERROR
        --no-prerun --verbose --jobs N --fps N -sql/-sqm/-sqh/-sqk (9:16 shorts) -s/--image --cold --display-width W | --display-height H --progress-off
        --turbo/--no-turbo (opt-in NV12-on-GPU frame path; needs GPU+NVENC)
+       --vec/--no-vec (batched surface point generation; default ON)
 """
 
 from __future__ import annotations
@@ -81,6 +82,7 @@ def _parse_line(line: str) -> dict:
         "cold": False,
         "fps_override": None,
         "turbo_override": None,
+        "vec_override": None,
         "extra": [],
     }
 
@@ -100,6 +102,10 @@ def _parse_line(line: str) -> dict:
             parsed["turbo_override"] = True
         elif normalized == "--no-turbo":
             parsed["turbo_override"] = False
+        elif normalized == "--vec":
+            parsed["vec_override"] = True
+        elif normalized == "--no-vec":
+            parsed["vec_override"] = False
         elif option in ("-s", "--image"):
             # ManimGL's own machinery: skip_animations + write_file
             # => save_last_frame (config.py:272). Renders a PNG still.
@@ -326,6 +332,14 @@ def register_magics() -> None:
                 raise ManimGLRenderError(problem.splitlines()[0]) from None
             environment["MANIMGL_COLAB_TURBO"] = "1"
             turbo_active = True
+
+        # VEC (default ON): identity-preserving surface speedup.
+        from .backends import vec_default
+
+        vec_requested = parsed["vec_override"]
+        if vec_requested is None:
+            vec_requested = vec_default()
+        environment["MANIMGL_COLAB_VEC"] = "1" if vec_requested else "0"
 
         def build_command(extra_encoder_args: list[str]) -> list[str]:
             command = [
@@ -599,6 +613,7 @@ def register_magics() -> None:
             # Honest: True only when the render output carries the proof
             # marker printed by the turbo patch inside the render process.
             "turbo": turbo_active and "[manimgl-colab] TURBO" in raw_output,
+            "vec": vec_requested and "[manimgl-colab] VEC:" in raw_output,
             "frames": frames or "—",
             "seconds": process_seconds,
             "total_seconds": time.perf_counter() - total_start,

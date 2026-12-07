@@ -99,6 +99,24 @@ def turbo(enable: bool = True):
     return turbo_default()
 
 
+def vec(enable: bool = True):
+    """VEC surface patch (default ON): batched surface point generation.
+
+    ManimGL builds every Surface point-by-point in Python; this patch
+    evaluates the whole grid in one numpy call (~35x faster surface
+    construction on a T4), verifies three sample points against the
+    original formula and silently falls back to the exact per-point
+    path for uv_funcs that cannot take arrays — frames are identical
+    either way.  ``mc.vec(False)`` or ``--no-vec`` disables it.
+    """
+    from .backends import set_vec, vec_default
+
+    set_vec(enable)
+    print(f"VEC (batched surfaces) session default: "
+          f"{'ON' if vec_default() else 'OFF'}")
+    return vec_default()
+
+
 __all__ = [
     "backend",
     "create_virtual_environment",
@@ -124,8 +142,9 @@ __all__ = [
     "turbo",
     "use_cpu",
     "use_gpu",
+    "vec",
     "warm",
     "verify_installation",
 ]
 
-__version__ = "2.9.0"
+__version__ = "2.10.0"

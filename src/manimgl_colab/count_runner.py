@@ -30,6 +30,20 @@ spec = importlib.util.spec_from_file_location("usercell", scene_file)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 cls = getattr(module, scene_name)
+
+# The counting pass builds every mobject too — surface construction cost
+# is resolution-independent, so the VEC patch pays off here as well.
+if os.environ.get("MANIMGL_COLAB_VEC", "1") != "0":
+    try:
+        from pathlib import Path as _Path
+
+        _vec_path = _Path(__file__).resolve().parent / "patches" / "vec_surface.py"
+        _vec_spec = importlib.util.spec_from_file_location("_mgc_vec_surface", _vec_path)
+        _vec_module = importlib.util.module_from_spec(_vec_spec)
+        _vec_spec.loader.exec_module(_vec_module)
+        _vec_module.apply()
+    except Exception as _error:  # noqa: BLE001 — never break the counting pass
+        print(f"[manimgl-colab] VEC disabled in count pass ({_error})", flush=True)
 scene = cls(
     window=None,
     camera_config={"resolution": (160, 90), "fps": 5},

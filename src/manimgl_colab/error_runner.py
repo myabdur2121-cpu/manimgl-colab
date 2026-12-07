@@ -124,11 +124,35 @@ def _maybe_apply_turbo() -> None:
     module.apply()
 
 
+def _maybe_apply_vec() -> None:
+    """Default-on VEC patch: batched surface point generation.
+
+    Identity-preserving (sample-verified, with a per-point fallback), so
+    unlike turbo it applies by default; ``MANIMGL_COLAB_VEC=0`` disables.
+    A loader failure must never kill a render that never asked for
+    anything — warn into the log and continue on the stock path.
+    """
+    import importlib.util
+    import os
+
+    if os.environ.get("MANIMGL_COLAB_VEC", "1") == "0":
+        return
+    try:
+        patch_path = Path(__file__).resolve().parent / "patches" / "vec_surface.py"
+        spec = importlib.util.spec_from_file_location("_mgc_vec_surface", patch_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.apply()
+    except Exception as error:  # noqa: BLE001 — speedup must not break renders
+        print(f"[manimgl-colab] VEC disabled (loader error: {error})", flush=True)
+
+
 def main() -> None:
     try:
         from manimlib.__main__ import main as manimgl_main
 
         _maybe_apply_turbo()
+        _maybe_apply_vec()
         manimgl_main()
     except BaseException as error:
         _write_report(error)

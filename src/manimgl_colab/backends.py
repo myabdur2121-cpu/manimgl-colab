@@ -292,6 +292,22 @@ def turbo_default() -> bool:
     return _TURBO_DEFAULT
 
 
+# VEC (default ON): batched surface point generation — identity-preserving
+# (sample-verified with per-point fallback), so it is safe by default.
+_VEC_DEFAULT = True
+
+
+def set_vec(enable: bool = True) -> None:
+    """Set the session default for the VEC surface patch."""
+    global _VEC_DEFAULT
+    _VEC_DEFAULT = bool(enable)
+
+
+def vec_default() -> bool:
+    """Current session default for the VEC surface patch."""
+    return _VEC_DEFAULT
+
+
 def prepare_gpu(*, force: bool = False) -> dict:
     """Prepare and verify the NVIDIA EGL backend (strict, no fake GPU)."""
     gpu = detect_nvidia_gpu()
