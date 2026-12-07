@@ -140,6 +140,12 @@ Controls: `--cache` / `--no-cache` per cell, `mc.cache(False)` for the
 session, `mc.cache_clear()` to wipe stored renders. Caching is skipped for
 `--jobs`, `-s/--image` and manual `-n` renders.
 
+Measured on a Colab T4 (Epic3D, 40 s of animation, 720p30): full render
+56.8 s -> appending two plays re-renders in **11.3 s** (`cache: 13 old +
+2 new plays`) -> re-running the unchanged cell replays in **0.4 s**. The
+joined video was verified frame-count-exact, and decoded frames at the
+splice are identical to a from-scratch render.
+
 ---
 
 ## `%%manimgl` — the cell magic
@@ -358,7 +364,7 @@ mc.register_magics()
 ## Changelog
 
 **2.11.0**
-- **Smart scene cache (default ON)**: per-scene replay/extend of the previous successful render. Unchanged cell → instant replay of the cached video; appending `self.play(...)` lines at the end of `construct` → only the new animations render (`-n`) and are joined onto the cached head with a verified lossless stream copy; any other change → honest full render. AST-guarded append detection (module-level/class edits always re-render), frame-count-verified joins (ffmpeg's silent-truncation trap is caught), encoder-fallback renders are never cached, failed renders never poison the cache. `--cache`/`--no-cache` per cell, `mc.cache(False)` per session, `mc.cache_clear()` to wipe. Skipped for `--jobs`, `-s/--image`, manual `-n`. Documented limits: external asset changes and unseeded randomness are invisible to the cache.
+- **Smart scene cache (default ON)**: per-scene replay/extend of the previous successful render. Unchanged cell → instant replay of the cached video; appending `self.play(...)` lines at the end of `construct` → only the new animations render (`-n`) and are joined onto the cached head with a verified lossless stream copy; any other change → honest full render. AST-guarded append detection (module-level/class edits always re-render), frame-count-verified joins (ffmpeg's silent-truncation trap is caught), encoder-fallback renders are never cached, failed renders never poison the cache. `--cache`/`--no-cache` per cell, `mc.cache(False)` per session, `mc.cache_clear()` to wipe. Skipped for `--jobs`, `-s/--image`, manual `-n`. Documented limits: external asset changes and unseeded randomness are invisible to the cache. Measured on T4: Epic3D 720p30 full 56.8 s, append-two-plays 11.3 s, unchanged replay 0.4 s; splice-point frames verified identical to a from-scratch render.
 
 **2.10.0**
 - **VEC (default ON)**: batched surface point generation — ManimGL built every Surface one Python call per grid point (`np.apply_along_axis`); profiling showed ~42 % of a surface-heavy render there. VEC evaluates the whole uv-grid in one numpy call and gives Sphere/Torus/Disk3D/Square3D numpy formulas: surface construction 10.2 s → 0.29 s (~35×) on a T4, applied in render AND counting pass, effective at every resolution. Identity-preserving: sample-point verification + automatic per-point fallback for non-array uv-functions; verified frame diff 0 vs stock. `mc.vec(False)` / `--no-vec` to disable. T4 end-to-end: surface demo 6.4→4.6 s, with TURBO 3.0 s; Epic3D 720p 91→49 s.
