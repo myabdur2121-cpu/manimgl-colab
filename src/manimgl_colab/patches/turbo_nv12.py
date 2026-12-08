@@ -31,6 +31,40 @@ PINNING
 
 from __future__ import annotations
 
+import os as _os
+
+# NVENC quality defaults (QUALITY-1).
+#
+# Without explicit rate-control args ffmpeg drives h264_nvenc at its
+# starved defaults (~2 Mbit class VBR) — at 4K60 a 10 s clip came out
+# at 2.0 MB with visible banding.  The T4's NVENC block idles ~70 %
+# during our renders and encoding overlaps the render loop, so better
+# settings are effectively free:  measured on a T4 (1080p60 surface
+# scene, SSIM/PSNR against a `-tune lossless` reference):
+#
+#     default              9.8 s   2.1 MB   57.5 dB PSNR
+#     p7 + hq + cq 19     10.3 s   2.9 MB   64.5 dB PSNR   (+7 dB)
+#     4K60: 26.1 s -> 27.3 s (+4.6 %), 2.0 MB -> 6.2 MB
+#
+# Override or disable via MGC_NVENC_EXTRA:
+#     MGC_NVENC_EXTRA="-preset p4"        -> lighter preset
+#     MGC_NVENC_EXTRA="default"           -> encoder defaults (old path)
+_NVENC_QUALITY = ['-preset', 'p7', '-tune', 'hq',
+                  '-rc', 'vbr', '-cq', '19', '-b:v', '0']
+
+
+def _encoder_quality_args(video_codec: str | None) -> list[str]:
+    """Quality args for the encoder; env-overridable, NVENC-only."""
+    extra = _os.environ.get('MGC_NVENC_EXTRA', '').strip()
+    if extra.lower() == 'default':
+        return []
+    if extra:
+        return extra.split()
+    if video_codec and 'nvenc' in video_codec:
+        return list(_NVENC_QUALITY)
+    return []
+
+
 # Vertex shader: fullscreen quad.  The vertical flip lives here (free),
 # replacing ffmpeg's CPU `vflip` filter: GL framebuffers are bottom-up.
 _VS = """#version 330
@@ -155,6 +189,7 @@ def apply() -> None:
             command += ['-vcodec', self.video_codec]
         if self.pixel_format:
             command += ['-pix_fmt', self.pixel_format]
+        command += _encoder_quality_args(self.video_codec)
         command += [self.temp_file_path]
         self.writing_process = sfw.sp.Popen(command, stdin=sfw.sp.PIPE)
 
