@@ -131,7 +131,31 @@ class _NV12Converter:
         self.vao_y = ctx.vertex_array(prog_y, [(quad, "2f", "in_vert")])
         self.vao_uv = ctx.vertex_array(prog_uv, [(quad, "2f", "in_vert")])
 
-    def frame_bytes(self) -> bytes:
+        # READBACK-1: pixel readback strategy (MGC_READBACK env):
+        #   sync — original path: two Framebuffer.read() calls + bytes
+        #          concat; a fresh allocation and an extra full copy per
+        #          frame, and glReadPixels stalls until the GPU is done.
+        #   into — read_into() a preallocated bytearray: zero per-frame
+        #          allocations, no concat copy, still synchronous.
+        #   pbo  — double-buffered PBO: glReadPixels packs into a GPU
+        #          buffer (returns immediately); the CPU maps the
+        #          *previous* frame's PBO, which finished its DMA a full
+        #          frame ago.  One frame of latency, flushed on close.
+        self.ny = width * height
+        total = self.ny + (width // 2) * (height // 2) * 2
+        mode = _os.environ.get("MGC_READBACK", "pbo").strip().lower()
+        if mode not in ("sync", "into", "pbo"):
+            mode = "pbo"
+        self.mode = mode
+        self.host = bytearray(total)
+        self.host_mv = memoryview(self.host)
+        if mode == "pbo":
+            self.pbos = [ctx.buffer(reserve=total, dynamic=True),
+                         ctx.buffer(reserve=total, dynamic=True)]
+            self.frame_i = 0
+
+    def frame_bytes(self):
+        """NV12 bytes for this frame, or None (pbo mode, first frame)."""
         camera = self.camera
         gl = self.moderngl
         ctx = camera.ctx
@@ -143,13 +167,38 @@ class _NV12Converter:
         self.vao_y.render(gl.TRIANGLE_STRIP)
         self.uv_fbo.use()
         self.vao_uv.render(gl.TRIANGLE_STRIP)
-        data = (
-            self.y_fbo.read(components=1, alignment=1)
-            + self.uv_fbo.read(components=2, alignment=1)
-        )
+        if self.mode == "sync":
+            data = (
+                self.y_fbo.read(components=1, alignment=1)
+                + self.uv_fbo.read(components=2, alignment=1)
+            )
+        elif self.mode == "into":
+            self.y_fbo.read_into(self.host_mv[:self.ny],
+                                 components=1, alignment=1)
+            self.uv_fbo.read_into(self.host_mv[self.ny:],
+                                  components=2, alignment=1)
+            data = self.host_mv
+        else:  # pbo
+            pbo = self.pbos[self.frame_i & 1]
+            self.y_fbo.read_into(pbo, components=1, alignment=1)
+            self.uv_fbo.read_into(pbo, components=2, alignment=1,
+                                  write_offset=self.ny)
+            data = None
+            if self.frame_i:
+                self.pbos[(self.frame_i - 1) & 1].read_into(self.host_mv)
+                data = self.host_mv
+            self.frame_i += 1
         ctx.enable(gl.BLEND)
         camera.fbo.use()  # restore — the scene keeps drawing into it
         return data
+
+    def flush_pending(self):
+        """Last in-flight PBO frame at close time (or None)."""
+        if self.mode == "pbo" and getattr(self, "frame_i", 0):
+            self.pbos[(self.frame_i - 1) & 1].read_into(self.host_mv)
+            self.frame_i = 0
+            return self.host_mv
+        return None
 
 
 def apply() -> None:
@@ -211,10 +260,26 @@ def apply() -> None:
             converter = getattr(self, "_mgc_nv12", None)
             if converter is None:
                 converter = self._mgc_nv12 = _NV12Converter(camera)
-            self.writing_process.stdin.write(converter.frame_bytes())
+            data = converter.frame_bytes()
+            if data is not None:  # pbo mode: first frame still in flight
+                self.writing_process.stdin.write(data)
             if self.progress_display is not None:
                 self.progress_display.update()
 
+    _original_close = writer.close_movie_pipe
+
+    def close_movie_pipe(self) -> None:
+        # READBACK-1 (pbo): one frame is still in the in-flight PBO —
+        # emit it before the stdin pipe closes, or the movie would be
+        # exactly one frame short.
+        converter = getattr(self, "_mgc_nv12", None)
+        if converter is not None:
+            pending = converter.flush_pending()
+            if pending is not None:
+                self.writing_process.stdin.write(pending)
+        _original_close(self)
+
     writer.open_movie_pipe = open_movie_pipe
     writer.write_frame = write_frame
+    writer.close_movie_pipe = close_movie_pipe
     writer._mgc_turbo_applied = True
