@@ -302,6 +302,11 @@ renders them in parallel processes and losslessly concatenates the results
 
 Honest caveats:
 
+- **It needs cores.** On the free Colab T4 VM (2 vCPUs) `--jobs 2` was
+  *measured slower* than serial (shapes2d 1080p60: 14.0 s vs 10.3 s) — two
+  workers fight for the same two cores and each pays its own ~2 s start-up.
+  The magic now warns when it sees `--jobs > 1` on a ≤2-core VM. Use it on
+  **≥4 cores** (paid Colab runtimes, local machines, servers).
 - Speed-up is **less than N×**: each worker still fast-forwards through the
   animations before its chunk, and the prerun/counting pass is serial.
 - It pays off on **long scenes at high quality** with many animations; for

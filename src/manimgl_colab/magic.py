@@ -369,6 +369,25 @@ def register_magics() -> None:
                 f" Rendering serially with your -n range.</div>"
             ))
             parsed["jobs"] = 1
+        if parsed["jobs"] > 1:
+            import os as _os
+
+            cores = _os.cpu_count() or 1
+            if cores <= 2:
+                # Measured on a Colab T4 (2 vCPU, shapes2d 1080p60):
+                # --jobs 2 renders in 14.0 s vs 10.3 s serially — the
+                # workers fight for the same two cores and each pays
+                # its own ~2 s interpreter start-up.  --jobs needs ≥4
+                # cores to win.  Warn loudly, but honour the request:
+                # the user may know something we don't.
+                display(HTML(
+                    f'<div style="color:{ui.YELLOW}; font:12px {ui.MONO};'
+                    f' margin:4px 0;">⚠️ --jobs {parsed["jobs"]} on a'
+                    f" {cores}-core VM is usually SLOWER than a serial"
+                    f" render (measured on a Colab T4: 14.0s vs 10.3s)."
+                    f" It pays off on ≥4 cores. Proceeding anyway —"
+                    f" drop --jobs to render serially.</div>"
+                ))
         cache_sig = None
         cache_mode, cache_meta = "off", None
         if (cache_requested and not parsed["image_only"]
