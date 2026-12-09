@@ -44,6 +44,7 @@ available on demand (see *Information commands* below).
 | [docs/flags-and-magics.md](docs/flags-and-magics.md) | Every flag & magic — quality/Shorts presets, `-r` vs camera vs display, `-n` partial renders |
 | [docs/performance.md](docs/performance.md) | Warm mode, `--jobs`, and how to read CPU%/GPU% |
 | [docs/how-it-works.md](docs/how-it-works.md) | What `mc.setup()` does inside, strict GPU proof, warm fork-server design |
+| [docs/why-manimgl.md](docs/why-manimgl.md) | Why this stack bets on ManimGL — the cross-engine scoreboard, what's structural, and where ManimGX is ahead |
 
 ## Backends: CPU ↔ GPU, honestly
 
