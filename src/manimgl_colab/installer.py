@@ -254,6 +254,15 @@ def setup(
 
         _register()
 
+    # Shell command: the original ManimGL CLI from the isolated env,
+    # with the selected backend's environment applied.
+    try:
+        from .shellcmd import install_shell_command
+
+        install_shell_command()
+    except Exception as error:  # never break setup over the launcher
+        print(f"shell command skipped: {error}")
+
     # Editor bridge: resolves 'manimlib' for Colab's language server so the
     # yellow missing-import underlines disappear and autocomplete works.
     try:
