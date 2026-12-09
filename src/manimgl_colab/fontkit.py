@@ -84,11 +84,39 @@ _NSB_URL = ("https://github.com/notofonts/bengali/releases/download/"
 _NSB_SHA = "3ee7ed1a48f115298ec7fd42d3d72c51fcdca6e7adceae65a0fa4f652b164795"
 _NSB_WEIGHTS = ["Light", "Regular", "Medium", "SemiBold", "Bold"]
 
+# OpenType math fonts (for `#show math.equation: set text(font: ...)`).
+# New Computer Modern Math is the GX/Typst default and ships with GX;
+# these five are the alternates kept at hand. CTAN URLs are unversioned,
+# so the SHA-256 pin is what guarantees reproducibility there.
+_MATH_SINGLES = [
+    (f"{_G}/stixtwomath/STIXTwoMath-Regular.ttf",
+     "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de",
+     "STIXTwoMath-Regular.ttf"),
+    (f"{_G}/notosansmath/NotoSansMath-Regular.ttf",
+     "3f495fe933c06786e4d5f6d86b8ee70b6753a68ee3b9d87528726de0f6e2c47d",
+     "NotoSansMath-Regular.ttf"),
+    ("https://github.com/firamath/firamath/releases/download/v0.3.4/"
+     "FiraMath-Regular.otf",
+     "2028cbd3dd4d8c0cf1608520eb4759956a83a67931d7b6d8e7c313520186e35b",
+     "FiraMath-Regular.otf"),
+    ("https://mirrors.ctan.org/fonts/tex-gyre-math/opentype/"
+     "texgyrepagella-math.otf",
+     "1f9e010f60e947d0e925910009b2ea85ad54edc7cefb106f8cdefb9ffd1d5f2f",
+     "texgyrepagella-math.otf"),
+    ("https://mirrors.ctan.org/fonts/tex-gyre-math/opentype/"
+     "texgyretermes-math.otf",
+     "e5ce42b4fe826b7ea4c0874359decf0b294439355c511a4794107a9924e2cd5a",
+     "texgyretermes-math.otf"),
+]
+
 FAMILIES = {
     "English": ["CMU Serif", "STIX Two Text", "Crimson Pro", "Inter",
                 "JetBrains Mono"],
     "Bengali": ["Noto Serif Bengali", "Noto Sans Bengali", "Hind Siliguri",
                 "Tiro Bangla", "Baloo Da 2", "Atma", "Galada"],
+    "Math": ["New Computer Modern Math (GX default, built in)",
+             "STIX Two Math", "TeX Gyre Pagella Math",
+             "TeX Gyre Termes Math", "Fira Math", "Noto Sans Math"],
 }
 
 
@@ -132,7 +160,8 @@ def install_fonts(quiet: bool = False) -> Path:
     """
     dest = _font_dir()
     dest.mkdir(parents=True, exist_ok=True)
-    expected = ([name for _, _, name in _SINGLES] + _CMU_FILES
+    expected = ([name for _, _, name in _SINGLES + _MATH_SINGLES]
+                + _CMU_FILES
                 + [f"NotoSerifBengali-{w}.ttf" for w in _NSB_WEIGHTS])
     if _have(dest, expected):
         if not quiet:
@@ -140,8 +169,8 @@ def install_fonts(quiet: bool = False) -> Path:
         return dest
 
     if not quiet:
-        print("⬇️ downloading the font kit (≈8 MB, SHA-256 verified)...")
-    for url, sha, name in _SINGLES:
+        print("⬇️ downloading the font kit (≈11 MB, SHA-256 verified)...")
+    for url, sha, name in _SINGLES + _MATH_SINGLES:
         if not _have(dest, [name]):
             (dest / name).write_bytes(_fetch(url, sha))
 
@@ -176,6 +205,8 @@ def install_fonts(quiet: bool = False) -> Path:
             print(f"   {group}: " + " · ".join(names))
         print('   Use by name, e.g. Text("...", font="Noto Serif Bengali")')
     return dest
+
+
 
 
 def use_font(family: str | None) -> None:
