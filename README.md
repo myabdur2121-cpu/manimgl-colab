@@ -36,6 +36,28 @@ available on demand (see *Information commands* below).
 
 ---
 
+## `!manimgl` — the original CLI, properly wired
+
+`mc.setup()` also puts a `manimgl` launcher on `PATH`. It is **the
+original ManimGL CLI with the original progress bars** — untouched —
+just run inside the isolated venv with the right backend environment
+(GPU when `mc.use_gpu()` is active, with an honest CPU-fallback note
+otherwise):
+
+```sh
+!manimgl /content/scene.py MyScene -w -l
+!manimgl /content/scene.py --help          # anything the stock CLI does
+```
+
+Use the magic for the notebook loop (cache, inline player, error
+panels); use `!manimgl` when you want the classic CLI experience or
+scripts that already call it.
+
+> ⚠️ One vanilla-GL gotcha the magic fixes but the raw CLI keeps: a scene
+> with **no `self.play()`** makes `manimgl -w` write a broken zero-frame
+> MP4 (262 bytes) with exit code 0. The `%%manimgl` magic detects static
+> scenes and saves a PNG instead, with a tip.
+
 ## 📚 Documentation
 
 | Doc | What's inside |
@@ -45,6 +67,10 @@ available on demand (see *Information commands* below).
 | [docs/performance.md](docs/performance.md) | Warm mode, `--jobs`, and how to read CPU%/GPU% |
 | [docs/how-it-works.md](docs/how-it-works.md) | What `mc.setup()` does inside, strict GPU proof, warm fork-server design |
 | [docs/why-manimgl.md](docs/why-manimgl.md) | Why this stack bets on ManimGL — the cross-engine scoreboard, what's structural, and where ManimGX is ahead |
+
+Sister project: [Manimgx-colub](https://github.com/myabdur2121-cpu/Manimgx-colub) —
+the same treatment for **ManimGX** (GPU/wgpu engine): `%%manimgx` magic,
+ManimCE-style bars and error panels, `!manimgx render`, warm worker.
 
 ## Backends: CPU ↔ GPU, honestly
 

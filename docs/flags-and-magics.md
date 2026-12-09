@@ -64,6 +64,13 @@ Facts worth remembering:
 | `%manimgl_file [flags] path.py SceneName` | render a scene from a file |
 | `%manimgl_status` | backend, GL proof, NVENC, LaTeX, versions |
 | `%manimgl_log` | full report of the last render (+ CPU/GPU peaks, raw log) |
+
+## Shell launcher
+
+`!manimgl …` (installed by `mc.setup()`) runs the **original ManimGL
+CLI** from the venv with the active backend's environment — original
+flags, original tqdm bars. All stock CLI flags apply; the table above is
+for the magics.
 | `%manimgl_backend gpu\|cpu` | switch the default backend |
 | `%manimgl_warm on\|off\|status` | control the warm worker |
 | `%manimgl_download [SceneName]` | download the last (or named) MP4/PNG |
