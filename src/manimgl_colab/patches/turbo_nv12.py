@@ -220,8 +220,6 @@ def apply() -> None:
         fps = self.scene.camera.fps
         width, height = self.scene.camera.get_pixel_shape()
 
-        vf_arg = f'eq=saturation={self.saturation}:gamma={self.gamma}'
-
         command = [
             self.ffmpeg_bin,
             '-y',
@@ -230,7 +228,19 @@ def apply() -> None:
             '-pix_fmt', 'nv12',
             '-r', str(fps),
             '-i', '-',
-            '-vf', vf_arg,
+        ]
+        # EQ-SKIP: the stock pipe unconditionally runs the CPU filter
+        # `eq=saturation:gamma` on every frame — at 4K60 that is
+        # ~745 MB/s squeezed through a single-threaded ffmpeg filter
+        # even when both values are 1.0 (the default), where eq is a
+        # mathematical no-op.  Only insert the filter when it actually
+        # does something.
+        if self.saturation != 1 or self.gamma != 1:
+            command += [
+                '-vf',
+                f'eq=saturation={self.saturation}:gamma={self.gamma}',
+            ]
+        command += [
             '-an',
             '-loglevel', 'error',
         ]
