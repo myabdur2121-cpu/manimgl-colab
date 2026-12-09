@@ -42,6 +42,7 @@ from .installer import (
     verify_installation,
 )
 from .latex import install_latex, is_latex_installed
+from .fontkit import FAMILIES as font_families, install_fonts, use_font
 from .magic import register_magics
 
 
@@ -172,6 +173,9 @@ __all__ = [
     "enable_autocomplete",
     "get_backend",
     "install_latex",
+    "install_fonts",
+    "use_font",
+    "font_families",
     "install_manimgl",
     "install_pip",
     "install_system_dependencies",

@@ -22,10 +22,15 @@ from . import paths
 from .shell import apt, run
 
 SLIM_PACKAGES = [
+    # aligned with manim-sandbox-setup's latex_slim.sh
     "texlive-latex-base",
     "texlive-latex-recommended",
+    "texlive-latex-extra",
     "texlive-fonts-recommended",
     "texlive-science",
+    "texlive-xetex",
+    "tipa",
+    "lmodern",
     # ManimGL's generated documents use \documentclass[preview]{standalone};
     # preview.sty ships in this tiny (~350 KB) package on Ubuntu/Colab images.
     "preview-latex-style",

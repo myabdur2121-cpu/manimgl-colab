@@ -58,6 +58,30 @@ scripts that already call it.
 > MP4 (262 bytes) with exit code 0. The `%%manimgl` magic detects static
 > scenes and saves a PNG instead, with a tip.
 
+## Fonts — the kit and `use_font`
+
+ManimGL's `Text` uses Pango and the **system's** fonts; stock Colab has
+neither the Computer Modern look nor good Bengali coverage. Two calls fix
+both, engine-wide:
+
+```python
+mc.install_fonts()          # ≈8 MB once, SHA-256 pinned, Fontconfig-registered
+mc.use_font("CMU Serif")    # default Text font for every render; use_font(None) restores
+```
+
+| | Families installed |
+|---|---|
+| English | CMU Serif (the LaTeX/3b1b look) · STIX Two Text · Crimson Pro · Inter · JetBrains Mono |
+| Bengali | Noto Serif Bengali · Noto Sans Bengali · Hind Siliguri · Tiro Bangla · Baloo Da 2 · Atma · Galada |
+
+Previews: [Bengali](https://github.com/myabdur2121-cpu/Manimgx-colub/blob/main/docs/font-kit-bengali.png) ·
+[English](https://github.com/myabdur2121-cpu/Manimgx-colub/blob/main/docs/font-kit-english.png) —
+the same kit ships in Manimgx-colub, so both engines resolve the same names.
+
+```python
+Text("আমার সোনার বাংলা", font="Noto Serif Bengali")
+```
+
 ## 📚 Documentation
 
 | Doc | What's inside |
